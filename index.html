@@ -52,7 +52,7 @@ label.chk input{width:22px;height:22px;accent-color:var(--acc)}
 <div class="hud">
   <div class="stat"><b id="avg">–</b><span>pass avg</span></div>
   <div class="stat"><b id="cnt">0</b><span>serves</span></div>
-  <div class="stat"><b id="stk">0</b><span>3s in a row</span></div>
+  <div class="stat"><b id="stk">0</b><span>passes in a row</span></div>
   <div class="sp"></div>
   <button id="gear" class="ghost" aria-label="Settings">⚙</button>
 </div>
@@ -283,7 +283,7 @@ function makePass(dt){
 }
 function score(r,label,sub){
   st.n++;st.sum+=r;
-  if(r===3){st.streak++;if(st.streak>st.best){st.best=st.streak;save();}}else st.streak=0;
+  if(r>=1){st.streak++;if(st.streak>st.best){st.best=st.streak;save();}}else st.streak=0;
   $('avg').textContent=(st.sum/st.n).toFixed(2);$('cnt').textContent=st.n;$('stk').textContent=st.streak;
   flash(label+' · '+r,sub,1.8);
   sfx(['bad','ok','good','perfect'][r]);
