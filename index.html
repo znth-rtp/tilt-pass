@@ -326,7 +326,7 @@ function score(r,label,sub){
   st.n++;st.sum+=r;
   if(r>=1){st.streak++;if(st.streak>st.best){st.best=st.streak;save();}}else st.streak=0;
   $('avg').textContent=(st.sum/st.n).toFixed(2);$('cnt').textContent=st.n;$('stk').textContent=st.streak;
-  flash(label+' · '+r,sub,1.8);{const v=st.serve;$('msp').textContent=v?(v.ramp?`${Math.round(v.kmh)} → ${Math.round(v.kmh*(1+v.ramp))} km/h`:`${Math.round(v.kmh)} km/h`)+(v.cord?' · off the tape':''):'';}
+  flash(label+' · '+r,sub,1.8);{const v=st.serve;$('msp').textContent=v?`${Math.round(v.kmh*(1+(v.ramp||0)))} km/h`+(v.cord?' · off the tape':''):'';}
   sfx(['bad','ok','good','perfect'][r]);
   st.phase='rest';st.restUntil=now()+1.9;
 }
