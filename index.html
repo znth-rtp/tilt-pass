@@ -25,8 +25,9 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--ink);outline-of
 #msg h2{margin:0;color:#fff;-webkit-text-stroke:1px var(--ink);font:800 clamp(38px,10vw,60px)/1 'Baloo 2',sans-serif;text-shadow:0 4px 0 var(--ink)}
 #msg p{display:inline-block;margin:8px 0 0;padding:4px 12px;border-radius:14px;background:rgba(255,255,255,.85);font-size:16px}
 #msg p:empty{display:none}
-#aimbar{position:fixed;left:12px;right:12px;bottom:max(12px,env(safe-area-inset-bottom));height:64px;border-radius:32px;background:rgba(255,255,255,.75);display:none}
-#aimbar i{position:absolute;top:8px;width:48px;height:48px;margin-left:-24px;border-radius:50%;background:var(--acc);left:50%}
+#aimbar{position:fixed;left:12px;right:12px;bottom:max(12px,env(safe-area-inset-bottom));height:120px;border-radius:28px;background:rgba(255,255,255,.75);display:none}
+#aimbar i{position:absolute;top:50%;width:40px;height:40px;margin:-20px 0 0 -20px;border-radius:50%;background:var(--acc);left:50%}
+#aimbar b{position:absolute;top:50%;left:14px;right:14px;height:2px;background:rgba(59,51,85,.3)}
 #aimbar s{position:absolute;left:50%;top:14px;bottom:14px;width:2px;background:rgba(59,51,85,.3)}
 .panel{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(143,208,238,.7);z-index:5}
 .card{width:min(460px,100%);max-height:100%;overflow:auto;background:#fffaf4;border-radius:26px;padding:20px 22px;box-shadow:0 6px 0 var(--ink);touch-action:pan-y}
@@ -57,14 +58,16 @@ label.chk input{width:22px;height:22px;accent-color:var(--acc)}
 </div>
 
 <div id="msg"><h2 id="mh"></h2><p id="mp"></p></div>
-<div id="aimbar" aria-label="Aim"><s></s><i id="knob"></i></div>
+<div id="aimbar" aria-label="Aim"><s></s><b></b><i id="knob"></i></div>
 
 <div class="panel" id="start">
   <div class="card">
     <h1>Tilt Pass</h1>
-    <p>Serves come to your left, middle or right. Tilt the phone to angle your platform at the setter, and tap as the pink ring closes on the ball.</p>
+    <p>Serves come to your left, middle or right. Tilt left or right to move your pass sideways, forward or back to send it deeper or shorter. Put the white marker on the pink ring, and tap as the pink ring closes on the ball.</p>
     <h3>Server</h3>
     <div class="seg srv"></div>
+    <h3>Difficulty</h3>
+    <div class="seg dif"></div>
     <h3>Serve speed <span class="spdv"></span></h3>
     <input type="range" class="spd" min="30" max="140" step="5" value="40" aria-label="Serve speed">
     <div class="row" style="margin-top:14px">
@@ -82,6 +85,8 @@ label.chk input{width:22px;height:22px;accent-color:var(--acc)}
     <div class="seg srv"></div>
     <h3>Serve speed <span class="spdv"></span></h3>
     <input type="range" class="spd" min="30" max="140" step="5" value="40" aria-label="Serve speed">
+    <h3>Difficulty</h3>
+    <div class="seg dif"></div>
     <h3>Serve to</h3>
     <div class="seg" id="lanes">
       <button data-l="r" aria-pressed="true">Random</button>
@@ -117,11 +122,14 @@ const cv=document.getElementById('cv'),ctx=cv.getContext('2d');
 const $=id=>document.getElementById(id),$$=q=>[...document.querySelectorAll(q)];
 let W=0,H=0,DPR=1,F=1,CY=0;
 const cam={x:0,y:4.6,z:-4,p:0.45};
-const NET=8,SERVER_Z=18.5,CONTACT_Z=1.6,CONTACT_Y=0.6,PZ=CONTACT_Z-0.55,TOSS=1.0;
+const NET=8,SERVER_Z=18.5,CONTACT_Z=1.6,CONTACT_Y=0.6,TOSS=1.0;
+const D0=5.4;               // neutral pass depth, measured forward from the contact point
 const TARGET={x:1.2,z:7.0};          // where the setter wants the ball (right of centre, 1 m off the net)
 const HIT={x:-3.0,z:5.0};           // hitter's starting spot (left side)
 const WINDOW=0.22;                  // seconds either side of perfect that still counts as a contact
-const MAXAIM=40;                    // degrees of platform angle at full tilt
+const MAXX=4,MAXZ=2.5;              // furthest the pass can be moved sideways / deeper or shorter (m)
+const GX=0.1,GZ=0.085;              // metres of pass placement per degree of tilt (left-right, forward-back)
+const DIFF={easy:{jit:0.25,wide:0.1,far:[2.3,2.6],depth:0.2},medium:{jit:0.5,wide:0.25,far:[2.5,3.0],depth:0.6},hard:{jit:0.9,wide:0.45,far:[2.6,3.6],depth:1.1}};
 const ZONES=[0.8,1.7,3.0];          // landing distance from target for a 3, 2, 1
 const OL='#3b3355';
 
@@ -129,15 +137,15 @@ const OL='#3b3355';
 const SERVERS={
   leon:{name:'Wilfredo Leon',col:'#ffffff',trim:'#e03a4a',legs:'#e03a4a',skin:'#8a5a3c',hair:'#1d1720',style:'buzz',k:1.15,side:1},
   nishida:{name:'Yuji Nishida',col:'#e03a4a',trim:'#ffffff',legs:'#2b2d4a',skin:'#ffe0c4',hair:'#1d1720',style:'spiky',k:0.95,side:-1},
-  miyaura:{name:'Kento Miyaura',col:'#24407e',trim:'#e03a4a',legs:'#24407e',skin:'#ffe0c4',hair:'#1d1720',style:'swept',k:1.12,side:1}
+  miyaura:{name:'Kento Miyaura',col:'#24407e',trim:'#e03a4a',legs:'#24407e',skin:'#ffe0c4',hair:'#1d1720',style:'swept',k:1.12,side:1,curve:-1.4}
 };
 
 const st={mode:'touch',lane:'r',speed:40,server:'nishida',ring:true,guide:false,hitter:false,music:true,sfx:true,
-  aim:0,rawTilt:0,zero:0,tiltSeen:false,phase:'start',serve:null,pass:null,atk:null,tap:null,
-  pose:{x:0,th:0},from:{x:0,th:0},setter:{x:TARGET.x,z:TARGET.z},n:0,sum:0,streak:0,best:0,keys:{}};
-try{const s=JSON.parse(localStorage.getItem('tiltpass')||'{}');for(const k of['speed','best','lane','server','hitter','music','sfx'])if(s[k]!=null)st[k]=s[k];}catch(e){}
-if(!SERVERS[st.server])st.server='nishida';
-const save=()=>{try{localStorage.setItem('tiltpass',JSON.stringify({speed:st.speed,best:st.best,lane:st.lane,server:st.server,hitter:st.hitter,music:st.music,sfx:st.sfx}))}catch(e){}};
+  ax:0,az:0,rawX:0,rawZ:0,zeroX:0,zeroZ:0,diff:'medium',spin:0,tiltSeen:false,phase:'start',serve:null,pass:null,atk:null,tap:null,
+  pose:{x:0,z:CONTACT_Z-0.55,th:0},from:{x:0,z:CONTACT_Z-0.55,th:0},setter:{x:TARGET.x,z:TARGET.z},n:0,sum:0,streak:0,best:0,keys:{}};
+try{const s=JSON.parse(localStorage.getItem('tiltpass')||'{}');for(const k of['speed','best','lane','server','hitter','music','sfx','diff'])if(s[k]!=null)st[k]=s[k];}catch(e){}
+if(!SERVERS[st.server])st.server='nishida';if(!DIFF[st.diff])st.diff='medium';
+const save=()=>{try{localStorage.setItem('tiltpass',JSON.stringify({speed:st.speed,best:st.best,lane:st.lane,server:st.server,hitter:st.hitter,music:st.music,sfx:st.sfx,diff:st.diff}))}catch(e){}};
 
 function resize(){DPR=Math.min(2,window.devicePixelRatio||1);W=innerWidth;H=innerHeight;cv.width=W*DPR;cv.height=H*DPR;ctx.setTransform(DPR,0,0,DPR,0,0);
   Object.assign(cam,H/W>1.25?{y:9,z:-5.5,p:0.78}:{y:5.8,z:-7,p:0.42});
@@ -197,7 +205,7 @@ function playStep(i,t){const c=CHORDS[Math.floor(i/16)%4],b=music.bus;
 // ---------- tilt ----------
 function onOri(e){if(e.gamma==null)return;st.tiltSeen=true;
   const a=(screen.orientation&&screen.orientation.angle)||window.orientation||0;
-  st.rawTilt=a==90?e.beta:(a==-90||a==270)?-e.beta:e.gamma;}
+  if(a==90){st.rawX=e.beta;st.rawZ=e.gamma;}else if(a==-90||a==270){st.rawX=-e.beta;st.rawZ=-e.gamma;}else{st.rawX=e.gamma;st.rawZ=e.beta;}}
 async function enableTilt(){
   let ok=true;
   try{if(typeof DeviceOrientationEvent!=='undefined'&&typeof DeviceOrientationEvent.requestPermission==='function'){
@@ -206,41 +214,42 @@ async function enableTilt(){
   await new Promise(r=>setTimeout(r,900));
   if(!ok||!st.tiltSeen){setMode('touch');
     $('tiltNote').textContent='The tilt sensor is not reachable here, so aiming uses touch. Open the game in its own browser tab to use tilt.';
-    flash('Tilt not available','Drag the bar at the bottom to aim, tap above it to dig',3);return false;}
-  st.zero=st.rawTilt;setMode('tilt');$('tiltNote').textContent='';return true;}
+    flash('Tilt not available','Drag in the pad at the bottom to aim, tap above it to dig',3);return false;}
+  st.zeroX=st.rawX;st.zeroZ=st.rawZ;setMode('tilt');$('tiltNote').textContent='';return true;}
 function setMode(m){st.mode=m;$('aimbar').style.display=(m==='touch'&&matchMedia('(pointer:coarse)').matches)?'block':'none';
   for(const b of $('modes').children)b.setAttribute('aria-pressed',b.dataset.m===m);}
 
 // ---------- input ----------
-function aimFromX(x,w,left){st.aim=clamp(((x-left)/w-0.5)*2*MAXAIM*1.15,-MAXAIM,MAXAIM);}
+function aimFrom(x,y,r){st.ax=clamp(((x-r.left)/r.width-0.5)*2*MAXX*1.1,-MAXX,MAXX);st.az=clamp((0.5-(y-r.top)/r.height)*2*MAXZ*1.1,-MAXZ,MAXZ);}
 const bar=$('aimbar');
-bar.addEventListener('pointerdown',e=>{e.preventDefault();bar.setPointerCapture(e.pointerId);const r=bar.getBoundingClientRect();aimFromX(e.clientX,r.width,r.left);});
-bar.addEventListener('pointermove',e=>{if(!bar.hasPointerCapture(e.pointerId))return;const r=bar.getBoundingClientRect();aimFromX(e.clientX,r.width,r.left);});
+bar.addEventListener('pointerdown',e=>{e.preventDefault();bar.setPointerCapture(e.pointerId);aimFrom(e.clientX,e.clientY,bar.getBoundingClientRect());});
+bar.addEventListener('pointermove',e=>{if(!bar.hasPointerCapture(e.pointerId))return;aimFrom(e.clientX,e.clientY,bar.getBoundingClientRect());});
 cv.addEventListener('pointerdown',e=>{e.preventDefault();dig();});
-cv.addEventListener('pointermove',e=>{if(e.pointerType==='mouse'&&st.mode==='touch')aimFromX(e.clientX,W,0);});
+cv.addEventListener('pointermove',e=>{if(e.pointerType==='mouse'&&st.mode==='touch')aimFrom(e.clientX,e.clientY,{left:0,top:H*0.2,width:W,height:H*0.6});});
 addEventListener('keydown',e=>{if(e.code==='Space'){e.preventDefault();if(!e.repeat)dig();}st.keys[e.key]=true;});
 addEventListener('keyup',e=>{st.keys[e.key]=false;});
 
 // ---------- game flow ----------
 function pickTarget(){
-  const wideChance=st.lane==='r'?0.25:st.lane==='0'?0:0.35;
-  const lane=st.lane==='r'?[-1,0,1][Math.floor(Math.random()*3)]:+st.lane;
-  if(lane&&Math.random()<wideChance)return lane*(2.5+Math.random()*0.5);
-  return lane*1.3+(Math.random()-.5)*0.5;
+  const d=DIFF[st.diff],r=Math.random;
+  const lane=st.lane==='r'?[-1,0,1][Math.floor(r()*3)]:+st.lane;
+  const wideChance=lane===0?0:st.lane==='r'?d.wide:d.wide*1.4;
+  const x=lane&&r()<wideChance?lane*lerp(d.far[0],d.far[1],r()):lane*1.3+(r()-.5)*2*d.jit;
+  return{x:clamp(x,-4.2,4.2),z:CONTACT_Z+(r()-.5)*2*d.depth};
 }
 function nextServe(){
   const sv=SERVERS[st.server];
-  const cx=pickTarget(),dive=Math.abs(cx)>2.1;
+  const tg=pickTarget(),cx=tg.x,dive=Math.abs(cx)>2.1;
   const sx=(Math.random()-.5)*6;const v=st.speed/3.6;
-  const S={x:sx+sv.side*0.3*sv.k,y:3.25,z:SERVER_Z},C={x:cx,y:dive?0.32:CONTACT_Y,z:CONTACT_Z};
+  const S={x:sx+sv.side*0.3*sv.k,y:3.25,z:SERVER_Z},C={x:cx,y:dive?0.32:CONTACT_Y,z:tg.z};
   const dist=Math.hypot(C.x-S.x,C.z-S.z,C.y-S.y);
   const arc=lerp(3.0,1.15,(st.speed-30)/110);
-  st.serve={S,C,T:dist/v,arc,dive,dir:Math.sign(cx)||1,start:now()+TOSS,serverX:sx,sv,hitSnd:false,floorSnd:false,diveSnd:false};
+  st.serve={S,C,T:dist/v,arc,dive,curve:sv.curve||0,dir:Math.sign(cx)||1,start:now()+TOSS,serverX:sx,sv,hitSnd:false,floorSnd:false,diveSnd:false};
   st.tap=null;st.pass=null;st.atk=null;st.phase='toss';st.from={...st.pose};
   st.setter={x:TARGET.x,z:TARGET.z};
 }
 function serveAt(s,t){const{S,C,arc,T}=s;const u=t/T;
-  return{x:lerp(S.x,C.x,u),z:lerp(S.z,C.z,u),y:lerp(S.y,C.y,u)+arc*4*u*(1-u)};}
+  return{x:lerp(S.x,C.x,u)+s.curve*4*u*(1-u),z:lerp(S.z,C.z,u),y:lerp(S.y,C.y,u)+arc*4*u*(1-u)};}
 function dig(){
   if(st.phase!=='serve'||st.tap!=null)return;
   initAudio();
@@ -249,21 +258,19 @@ function dig(){
   if(Math.abs(dt)>WINDOW)return;
   makePass(dt);
 }
-function requiredYaw(){const c=st.serve.C;return deg(Math.atan2(TARGET.x-c.x,TARGET.z-c.z));}
 function makePass(dt){
   const s=st.serve,c=s.C,te=dt/WINDOW;               // -1 early .. +1 late
-  const yaw=st.aim,req=requiredYaw();
-  const D=Math.hypot(TARGET.x-c.x,TARGET.z-c.z);
-  const noise=(Math.random()-.5)*Math.abs(te)*6;     // sloppier contact = less predictable direction
-  const dist=D*(1-te*0.45);                          // early = long and flat, late = short
-  const dir=rad(yaw+noise);
-  const L={x:c.x+Math.sin(dir)*dist,z:c.z+Math.cos(dir)*dist};
+  const A={x:c.x+st.ax,z:c.z+D0+st.az};             // where the tilt is aiming
+  const vx=A.x-c.x,vz=A.z-c.z;
+  const noise=rad((Math.random()-.5)*Math.abs(te)*6);  // sloppier contact = less predictable direction
+  const f=1-te*0.45;                                   // early = long and flat, late = short
+  const L={x:c.x+(vx*Math.cos(noise)+vz*Math.sin(noise))*f,z:c.z+(vz*Math.cos(noise)-vx*Math.sin(noise))*f};
   const miss=Math.hypot(L.x-TARGET.x,L.z-TARGET.z);
   let r=miss<ZONES[0]?3:miss<ZONES[1]?2:miss<ZONES[2]?1:0;
   let label=['Oops','Playable','Nice pass','Perfect pass'][r];
   if(L.z>NET-0.1){r=0;label='Overpass';}
   const apex=clamp(4.6-te*1.6,2.6,6.2);
-  st.pass={from:{...c},to:{x:L.x,y:1.85,z:L.z},apex,start:now(),T:lerp(1.0,1.35,clamp(-te,0,1)),r,label,angErr:yaw-req,ms:Math.round(dt*1000)};
+  st.pass={from:{...c},to:{x:L.x,y:1.85,z:L.z},apex,start:now(),T:lerp(1.0,1.35,clamp(-te,0,1)),r,label,ex:A.x-TARGET.x,ez:A.z-TARGET.z,ms:Math.round(dt*1000)};
   st.phase='pass';sfx('pass');
 }
 function score(r,label,sub){
@@ -275,8 +282,9 @@ function score(r,label,sub){
   st.phase='rest';st.restUntil=now()+1.9;
 }
 function feedback(p){
-  const a=Math.round(Math.abs(p.angErr)),ms=Math.abs(p.ms);
-  const aim=a<=3?'Angle spot on':`Angle ${a}° too far ${p.angErr<0?'left':'right'}`;
+  const ms=Math.abs(p.ms),m=v=>Math.abs(v).toFixed(1)+' m';
+  const parts=[];if(Math.abs(p.ex)>0.3)parts.push(m(p.ex)+(p.ex<0?' left':' right'));if(Math.abs(p.ez)>0.3)parts.push(m(p.ez)+(p.ez<0?' short':' deep'));
+  const aim=parts.length?'Aimed '+parts.join(' and '):'Aim spot on';
   const tim=ms<=40?'timing spot on':`${ms} ms ${p.ms<0?'early':'late'}`;
   return aim+', '+tim;}
 let msgT=0;
@@ -346,36 +354,37 @@ function person(x,z,o){
   if(o.name){const t=Q(0,1.75);ctx.font=`700 12px Nunito,sans-serif`;ctx.textAlign='center';ctx.textBaseline='middle';const w=ctx.measureText(o.name).width+14;
     ctx.fillStyle='rgba(255,255,255,.9)';ctx.beginPath();ctx.roundRect(t[0]-w/2,t[1]-20,w,20,10);ctx.fill();ctx.fillStyle=OL;ctx.fillText(o.name,t[0],t[1]-10);}
 }
-function ball(b){
+function ball(b,spin,axis){
   const sp=P(b.x,0,b.z);ctx.fillStyle='rgba(59,51,85,.18)';ctx.beginPath();ctx.ellipse(sp[0],sp[1],0.14*sp[2],0.05*sp[2],0,0,7);ctx.fill();
   const p=P(b.x,b.y,b.z),r=Math.max(4,0.11*p[2]);
   ctx.fillStyle='#ffd23f';ctx.beginPath();ctx.arc(p[0],p[1],r,0,7);ctx.fill();
-  ctx.strokeStyle='#5bb6e8';ctx.lineWidth=r*0.35;ctx.beginPath();ctx.arc(p[0]-r*0.6,p[1]+r*0.2,r*0.9,-1.1,0.6);ctx.stroke();
+  ctx.save();ctx.beginPath();ctx.arc(p[0],p[1],r,0,7);ctx.clip();ctx.translate(p[0],p[1]);ctx.rotate(axis||0.35);
+  for(let i=0;i<3;i++){const ph=(spin||0)+i*2.094,c=Math.cos(ph);if(Math.sin(ph)<-0.2)continue;      // stripes roll over the front of the ball
+    ctx.fillStyle=i===1?'#fff':'#5bb6e8';ctx.beginPath();ctx.ellipse(0,c*r,r*1.05,r*0.32*Math.max(0.25,Math.sin(ph)+0.2),0,0,7);ctx.fill();}
+  ctx.restore();
   ctx.strokeStyle=OL;ctx.lineWidth=Math.max(1.2,r*0.12);ctx.beginPath();ctx.arc(p[0],p[1],r,0,7);ctx.stroke();
 }
-function aimArrow(cx,cz){
-  const a=rad(st.aim),len=4.4;
-  const tip=[cx+Math.sin(a)*len,0.02,cz+Math.cos(a)*len],
-        l=[cx+Math.sin(a)*(len-0.6)-Math.cos(a)*0.35,0.02,cz+Math.cos(a)*(len-0.6)+Math.sin(a)*0.35],
-        r=[cx+Math.sin(a)*(len-0.6)+Math.cos(a)*0.35,0.02,cz+Math.cos(a)*(len-0.6)-Math.sin(a)*0.35];
-  line([cx+Math.sin(a)*0.9,0.02,cz+Math.cos(a)*0.9],[cx+Math.sin(a)*(len-0.5),0.02,cz+Math.cos(a)*(len-0.5)],'rgba(255,255,255,.9)',5);
-  poly([tip,l,r],'rgba(255,255,255,.9)');
-  if(st.guide){const D=10;line([cx,0.02,cz],[cx+Math.sin(a)*D,0.02,cz+Math.cos(a)*D],'rgba(255,255,255,.35)',2);}
+function aimMarker(c){
+  const A={x:c.x+st.ax,z:c.z+D0+st.az};
+  if(st.guide)line([c.x,0.02,c.z],[A.x,0.02,A.z],'rgba(255,255,255,.5)',3);
+  ring(A.x,A.z,0.35,'rgba(255,255,255,.35)','rgba(255,255,255,.95)',3);
+  line([A.x-0.2,0.02,A.z],[A.x+0.2,0.02,A.z],'#fff',3);line([A.x,0.02,A.z-0.2],[A.x,0.02,A.z+0.2],'#fff',3);
 }
 
 // passer position and dive angle over time
 function passerPose(t){
   const s=st.serve;if(!s)return st.pose;
-  if(st.phase==='toss'){const u=(t-(s.start-TOSS))/TOSS;return{x:lerp(st.from.x,0,ease(u*1.6)),th:lerp(st.from.th,0,ease(u*3))};}
+  const bz=CONTACT_Z-0.55,tz=s.C.z-0.55;
+  if(st.phase==='toss'){const u=(t-(s.start-TOSS))/TOSS;return{x:lerp(st.from.x,0,ease(u*1.6)),z:lerp(st.from.z,bz,ease(u*1.6)),th:lerp(st.from.th,0,ease(u*3))};}
   if(st.phase!=='serve'||st.tap!=null&&Math.abs(st.tap)<=WINDOW)return st.pose;
   const el=t-s.start;
-  if(!s.dive){return{x:lerp(0,s.C.x,ease(el/(s.T*0.85))),th:0};}
+  if(!s.dive){const u=ease(el/(s.T*0.85));return{x:lerp(0,s.C.x,u),z:lerp(bz,tz,u),th:0};}
   const fx=s.C.x-s.dir*0.59,runEnd=Math.max(0.05,s.T-0.32);
   if(el>runEnd&&!s.diveSnd){s.diveSnd=true;sfx('dive');}
-  return{x:lerp(0,fx,ease(el/runEnd)),th:72*ease((el-runEnd)/0.3)};
+  const u=ease(el/runEnd);return{x:lerp(0,fx,u),z:lerp(bz,tz,u),th:72*ease((el-runEnd)/0.3)};
 }
 function drawPasser(){
-  const p=st.pose,a=rad(st.aim),sign=st.serve?st.serve.dir:1;
+  const p=st.pose,a=Math.atan2(st.ax,D0+st.az),sign=st.serve?st.serve.dir:1,PZ=p.z;
   const look={col:'#ff7aa2',legs:'#5b4f86',hair:'#6b4630',style:'pony',back:true,num:'7',arms:'platform'};
   if(p.th<1){look.hand=[p.x+Math.sin(a)*0.35,CONTACT_Y,PZ+Math.cos(a)*0.35];person(p.x,PZ,look);return;}
   const f=P(p.x,0,PZ),s=f[2];
@@ -405,9 +414,10 @@ function attackBall(t){
 // ---------- loop ----------
 function frame(){
   const t=now();
-  if(st.mode==='tilt'){st.aim=clamp((st.rawTilt-st.zero)*1.0,-MAXAIM,MAXAIM);}
-  const k=st.keys;if(k.ArrowLeft)st.aim=clamp(st.aim-1.6,-MAXAIM,MAXAIM);if(k.ArrowRight)st.aim=clamp(st.aim+1.6,-MAXAIM,MAXAIM);
-  $('knob').style.left=(50+st.aim/MAXAIM/1.15*50)+'%';
+  if(st.mode==='tilt'){st.ax=clamp((st.rawX-st.zeroX)*GX,-MAXX,MAXX);st.az=clamp((st.zeroZ-st.rawZ)*GZ,-MAXZ,MAXZ);}
+  const k=st.keys;if(k.ArrowLeft)st.ax=clamp(st.ax-0.06,-MAXX,MAXX);if(k.ArrowRight)st.ax=clamp(st.ax+0.06,-MAXX,MAXX);
+  if(k.ArrowUp)st.az=clamp(st.az+0.05,-MAXZ,MAXZ);if(k.ArrowDown)st.az=clamp(st.az-0.05,-MAXZ,MAXZ);
+  $('knob').style.left=(50+st.ax/MAXX/1.1*50)+'%';$('knob').style.top=(50-st.az/MAXZ/1.1*50)+'%';
 
   const s=st.serve;
   if(st.phase==='toss'&&t>=s.start){st.phase='serve';sfx('serve');}
@@ -429,7 +439,7 @@ function frame(){
   if(st.hitter){const h=hitterState(t);mates.push({z:h.z,draw:()=>person(h.x,h.z,{col:'#ff7aa2',legs:'#5b4f86',hair:'#2b2135',style:'short',back:true,num:'4',lift:h.lift,arms:h.arms,side:1,k:1.05})});}
   mates.sort((a,b)=>b.z-a.z).forEach(m=>m.draw());
 
-  if(st.phase!=='start')aimArrow(st.pose.x,CONTACT_Z);
+  if(st.phase!=='start')aimMarker(s&&st.pass?st.pass.from:{x:st.pose.x,z:st.pose.z+0.55});
 
   if(s&&st.phase==='serve'){
     const el=t-s.start;
@@ -453,7 +463,8 @@ function frame(){
         ballPos={x:p.to.x+(p.to.x-p.from.x)*0.15*u2,z:p.to.z+(p.to.z-p.from.z)*0.15*u2,y:Math.max(0.11,y)};}
     }
   }
-  if(ballPos){ball(ballPos);
+  {const dt=Math.min(0.05,t-(st.lastT||t));st.lastT=t;const rate=st.phase==='serve'?8+st.speed/6:st.phase==='toss'?2:st.atk&&t-st.atk.t0>st.atk.setT&&t-st.atk.t0<st.atk.setT+0.3?30:st.pass||st.atk?5:0;st.spin+=rate*dt;}
+  if(ballPos){ball(ballPos,st.spin,st.serve&&st.serve.curve&&st.phase==='serve'?1.57:0.35);
     if(st.ring&&st.phase==='serve'&&st.tap==null){const rem=s.start+s.T-t,show=Math.min(0.7,s.T*0.85);if(rem<show&&rem>-WINDOW){const cp=P(s.C.x,s.C.y,s.C.z),cr=Math.max(4,0.11*cp[2]);
       ctx.strokeStyle=Math.abs(rem)<0.06?'#fff':'#ff7aa2';ctx.lineWidth=3.5;ctx.beginPath();ctx.arc(cp[0],cp[1],cr+Math.max(0,rem)/show*cr*6,0,7);ctx.stroke();}}
   }
@@ -466,6 +477,9 @@ for(const e of $$('.spd'))e.oninput=()=>setSpeed(e.value);
 setSpeed(st.speed);
 function renderServers(){for(const g of $$('.srv'))g.innerHTML=Object.entries(SERVERS).map(([id,v])=>`<button data-s="${id}" aria-pressed="${id===st.server}">${v.name.split(' ').pop()}</button>`).join('');}
 renderServers();
+function renderDiff(){for(const g of $$('.dif'))g.innerHTML=Object.keys(DIFF).map(d=>`<button data-d="${d}" aria-pressed="${d===st.diff}">${d[0].toUpperCase()+d.slice(1)}</button>`).join('');}
+renderDiff();
+document.addEventListener('click',e=>{const b=e.target.closest('.dif button');if(!b)return;st.diff=b.dataset.d;save();renderDiff();});
 document.addEventListener('click',e=>{const b=e.target.closest('.srv button');if(!b)return;st.server=b.dataset.s;save();renderServers();});
 for(const b of $('lanes').children){b.setAttribute('aria-pressed',b.dataset.l===String(st.lane));b.onclick=()=>{st.lane=b.dataset.l;save();for(const c of $('lanes').children)c.setAttribute('aria-pressed',c===b);};}
 for(const b of $('modes').children)b.onclick=async()=>{if(b.dataset.m==='tilt')await enableTilt();else setMode('touch');};
@@ -473,14 +487,14 @@ $('ring').onchange=e=>st.ring=e.target.checked;$('guide').onchange=e=>st.guide=e
 $('hitter').checked=st.hitter;$('hitter').onchange=e=>{st.hitter=e.target.checked;save();};
 $('music').checked=st.music;$('music').onchange=e=>{st.music=e.target.checked;save();initAudio();st.music?startMusic():stopMusic();};
 $('sfx').checked=st.sfx;$('sfx').onchange=e=>{st.sfx=e.target.checked;save();initAudio();};
-$('zero').onclick=()=>{st.zero=st.rawTilt;};
+$('zero').onclick=()=>{st.zeroX=st.rawX;st.zeroZ=st.rawZ;};
 $('reset').onclick=()=>{st.n=st.sum=st.streak=0;$('avg').textContent='–';$('cnt').textContent='0';$('stk').textContent='0';};
 $('gear').onclick=()=>{$('settings').hidden=false;st.phase='paused';};
 $('close').onclick=()=>{$('settings').hidden=true;nextServe();};
 function begin(){$('start').hidden=true;initAudio();startMusic();flash('Ready',SERVERS[st.server].name+' to serve',1.4);st.phase='rest';st.restUntil=now()+1.5;}
 $('goTilt').onclick=async()=>{initAudio();await enableTilt();begin();};
 $('goTouch').onclick=()=>{setMode('touch');begin();};
-$('startNote').textContent=matchMedia('(pointer:coarse)').matches?'No tilt? Choose touch: drag the bar at the bottom to aim, tap above it to dig. Turn off silent mode to hear the music.':'On a computer: move the mouse or use ← → to aim, click or Space to dig.';
+$('startNote').textContent=matchMedia('(pointer:coarse)').matches?'No tilt? Choose touch: drag in the pad at the bottom to aim, tap above it to dig. Turn off silent mode to hear the music.':'On a computer: move the mouse or use the arrow keys to aim, click or Space to dig.';
 addEventListener('resize',resize);resize();
 window.__tp=st;
 requestAnimationFrame(frame);
