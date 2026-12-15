@@ -284,11 +284,13 @@ function nextServe(){
   let ramp=0,T0=T;if(sv.ramp&&!cord){ramp=sv.ramp;T=T0*Math.log(1+ramp)/ramp;}   // speeds up steadily to +ramp by the passer
   st.serve={S,C,T,T0,ramp,toss,cord,kmh,arc,dive,curve:sv.curve||(sv.drift?(Math.random()<.5?-1:1)*sv.drift*(0.35+Math.random()*0.65):0),tossH,dir:Math.sign(cx)||1,start:now()+toss,serverX:sx,sv,hitSnd:false,floorSnd:false,diveSnd:false};
   st.tap=null;st.pass=null;st.atk=null;st.phase='toss';st.from={...st.pose};
-  // setter movement before the serve: easy stays put, medium shifts a little, hard starts left and runs right
+  // setter movement before the serve: easy stays put, medium shifts a little, hard runs in from a random direction
   const r=Math.random;
   if(st.diff==='easy'){TARGET.x=BASE_T.x;TARGET.z=BASE_T.z;st.setFrom={...BASE_T};}
   else if(st.diff==='medium'){st.setFrom={x:TARGET.x,z:TARGET.z};TARGET.x=BASE_T.x+(r()-.5)*1.8;TARGET.z=clamp(BASE_T.z+(r()-.5)*1.0,6.4,7.6);}
-  else{st.setFrom={x:-2.6+(r()-.5)*0.8,z:6.4+r()*0.8};TARGET.x=0.8+r()*1.6;TARGET.z=6.5+r()*1.0;}
+  else{TARGET.x=0.8+r()*1.6;TARGET.z=6.5+r()*1.0;      // hard: runs in from a random side, or up from the back row
+    const from=[{x:-2.6+(r()-.5)*0.8,z:6.4+r()*0.8},{x:4.0,z:6.2+r()*1.2},{x:TARGET.x+(r()-.5)*1.5,z:3.2+r()*1.2}];
+    st.setFrom=from[Math.floor(r()*3)];}
   st.setter={...st.setFrom};
 }
 function serveAt(s,t){const{S,C,arc,T,cord}=s;
