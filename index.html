@@ -103,6 +103,9 @@ label.chk input{width:22px;height:22px;accent-color:var(--acc)}
     <input type="range" class="spd" min="30" max="140" step="5" value="40" aria-label="Serve speed">
     <h3>Difficulty</h3>
     <div class="seg dif"></div>
+    <h3>Tilt sensitivity</h3>
+    <input type="range" id="sens" min="10" max="60" step="5" value="40" aria-label="Tilt needed for full range" style="direction:rtl">
+    <p class="note" id="sensv" style="margin-top:0"></p>
     <h3>Aim with</h3>
     <div class="seg" id="modes">
       <button data-m="tilt" aria-pressed="false">Tilt</button>
@@ -139,7 +142,7 @@ const HIT={x:-3.0,z:5.0};           // hitter's starting spot (left side)
 const PERFECT_T=0.1;                // a pass can only rate 3 if the tap is within this many seconds of perfect
 const WINDOW=0.22;                  // seconds either side of perfect that still counts as a contact
 const MAXX=4,MAXZ=2.5;              // furthest the pass can be moved sideways / deeper or shorter (m)
-const GX=0.1,GZ=0.085;              // metres of pass placement per degree of tilt (left-right, forward-back)
+// tilt sensitivity: st.tiltRange = degrees of side tilt for the full side range; depth needs 75% of that
 const DIFF={easy:{jit:0.25,wide:0.1,far:[2.3,2.6],depth:0.2},medium:{jit:0.5,wide:0.25,far:[2.5,3.0],depth:0.6},hard:{jit:0.9,wide:0.45,far:[2.6,3.6],depth:1.1}};
 const ZONES=[0.8,1.7,3.0];
 const CORD_MIN=100,CORD_CHANCE=0.18;   // serves this fast sometimes clip the tape; chance per serve          // landing distance from target for a 3, 2, 1
@@ -152,12 +155,12 @@ const SERVERS={
   miyaura:{name:'Kento Miyaura',col:'#24407e',trim:'#e03a4a',legs:'#24407e',skin:'#ffe0c4',hair:'#1d1720',style:'swept',k:1.12,side:1,curve:-1.4}
 };
 
-const st={mode:'touch',lane:'r',speed:40,server:'nishida',ring:true,guide:false,hitter:false,music:true,sfx:true,
+const st={tiltRange:40,mode:'touch',lane:'r',speed:40,server:'nishida',ring:true,guide:false,hitter:false,music:true,sfx:true,
   ax:0,az:0,rawX:0,rawZ:0,zeroX:0,zeroZ:0,diff:'medium',spin:0,tiltSeen:false,phase:'start',serve:null,pass:null,atk:null,tap:null,
   pose:{x:0,z:CONTACT_Z-0.55,th:0},from:{x:0,z:CONTACT_Z-0.55,th:0},setter:{x:TARGET.x,z:TARGET.z},n:0,sum:0,streak:0,best:0,keys:{}};
-try{const s=JSON.parse(localStorage.getItem('tiltpass')||'{}');for(const k of['speed','best','lane','server','hitter','music','sfx','diff'])if(s[k]!=null)st[k]=s[k];}catch(e){}
+try{const s=JSON.parse(localStorage.getItem('tiltpass')||'{}');for(const k of['speed','best','lane','server','hitter','music','sfx','diff','tiltRange'])if(s[k]!=null)st[k]=s[k];}catch(e){}
 if(!SERVERS[st.server])st.server='nishida';if(!DIFF[st.diff])st.diff='medium';
-const save=()=>{try{localStorage.setItem('tiltpass',JSON.stringify({speed:st.speed,best:st.best,lane:st.lane,server:st.server,hitter:st.hitter,music:st.music,sfx:st.sfx,diff:st.diff}))}catch(e){}};
+const save=()=>{try{localStorage.setItem('tiltpass',JSON.stringify({speed:st.speed,best:st.best,lane:st.lane,server:st.server,hitter:st.hitter,music:st.music,sfx:st.sfx,diff:st.diff,tiltRange:st.tiltRange}))}catch(e){}};
 
 function resize(){const b=cv.getBoundingClientRect();DPR=Math.min(3,window.devicePixelRatio||1);W=Math.max(1,b.width);H=Math.max(1,b.height);
   cv.width=Math.round(W*DPR);cv.height=Math.round(H*DPR);ctx.setTransform(cv.width/W,0,0,cv.height/H,0,0);
@@ -469,7 +472,7 @@ function frame(){
 }
 function step(){
   const t=now();
-  if(st.mode==='tilt'){st.ax=clamp((st.rawX-st.zeroX)*GX,-MAXX,MAXX);st.az=clamp(wrap180(st.rawZ-st.zeroZ)*GZ,-MAXZ,MAXZ);}
+  if(st.mode==='tilt'){const rg=st.tiltRange;st.ax=clamp((st.rawX-st.zeroX)/rg*MAXX,-MAXX,MAXX);st.az=clamp(wrap180(st.rawZ-st.zeroZ)/(rg*0.75)*MAXZ,-MAXZ,MAXZ);}
   const k=st.keys;if(k.ArrowLeft)st.ax=clamp(st.ax-0.06,-MAXX,MAXX);if(k.ArrowRight)st.ax=clamp(st.ax+0.06,-MAXX,MAXX);
   if(k.ArrowUp)st.az=clamp(st.az+0.05,-MAXZ,MAXZ);if(k.ArrowDown)st.az=clamp(st.az-0.05,-MAXZ,MAXZ);
   $('knob').style.left=(50+st.ax/MAXX/1.1*50)+'%';$('knob').style.top=(50-st.az/MAXZ/1.1*50)+'%';
@@ -545,6 +548,8 @@ $('hitter').checked=st.hitter;$('hitter').onchange=e=>{st.hitter=e.target.checke
 $('music').checked=st.music;$('music').onchange=e=>{st.music=e.target.checked;save();initAudio();st.music?startMusic():stopMusic();};
 $('sfx').checked=st.sfx;$('sfx').onchange=e=>{st.sfx=e.target.checked;save();initAudio();};
 setInterval(()=>{if($('settings').hidden)return;$('tiltLive').textContent=st.tiltSeen?`Tilt sensor: side ${Math.round(st.rawX-st.zeroX)}°, forward/back ${Math.round(wrap180(st.rawZ-st.zeroZ))}° (beta ${Math.round(st.rawB)}°, gamma ${Math.round(st.rawG)}°)`:'Tilt sensor: no readings yet';},150);
+function setSens(v){st.tiltRange=+v;$('sens').value=v;$('sensv').textContent=`Full range at ${v}° side to side, ${Math.round(v*0.75)}° forward or back. Slide right for more sensitive.`;save();}
+$('sens').oninput=e=>setSens(e.target.value);setSens(st.tiltRange);
 $('zero').onclick=()=>{st.zeroX=st.rawX;st.zeroZ=st.rawZ;};
 $('reset').onclick=()=>{st.n=st.sum=st.streak=0;$('avg').textContent='–';$('cnt').textContent='0';$('stk').textContent='0';};
 function setPaused(p){if(p===(pausedAt!=null)||st.phase==='start')return;const t=performance.now()/1000;
