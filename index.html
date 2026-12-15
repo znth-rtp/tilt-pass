@@ -122,6 +122,7 @@ label.chk input{width:22px;height:22px;accent-color:var(--acc)}
       <button id="close">Back to game</button>
     </div>
     <p class="note" id="tiltNote"></p>
+    <p class="note" id="tiltLive"></p>
   </div>
 </div>
 
@@ -217,14 +218,22 @@ function playStep(i,t){const c=CHORDS[Math.floor(i/16)%4],b=music.bus;
   if(i%2===0&&Math.random()<0.32){const m=MEL[Math.floor(Math.random()*MEL.length)];tone(hz(m),t,0.9,'sine',0.05,b,0.004);tone(hz(m+12),t,0.25,'sine',0.012,b,0.004);}}
 
 // ---------- tilt ----------
-function onOri(e){if(e.gamma==null)return;st.tiltSeen=true;
-  const a=(screen.orientation&&screen.orientation.angle)||window.orientation||0;
-  if(a==90){st.rawX=e.beta;st.rawZ=-e.gamma;}else if(a==-90||a==270){st.rawX=-e.beta;st.rawZ=e.gamma;}else{st.rawX=e.gamma;st.rawZ=e.beta;}}
+// Tilt is read from the direction of gravity relative to the screen, not from raw beta/gamma.
+// beta/gamma jump around when the phone is held near upright (gimbal lock), which made aiming erratic.
+function onOri(e){if(e.gamma==null||e.beta==null)return;st.tiltSeen=true;
+  const b=rad(e.beta),g=rad(e.gamma);
+  const gx=Math.sin(g)*Math.cos(b),gy=-Math.sin(b),gz=-Math.cos(g)*Math.cos(b);   // gravity in device axes
+  let a=(screen.orientation&&typeof screen.orientation.angle==='number')?screen.orientation.angle:(window.orientation||0);a=((a%360)+360)%360;
+  const sx=a===90?-gy:a===270?gy:a===180?-gx:gx, sy=a===90?gx:a===270?-gx:a===180?-gy:gy;   // gravity in screen axes
+  st.rawX=deg(Math.atan2(sx,Math.hypot(sy,gz)));   // side tilt, stable from upright to flat; + when the right edge dips
+  st.rawZ=deg(Math.atan2(-gz,-sy));                // + when the top of the screen tips away from you
+  st.rawB=e.beta;st.rawG=e.gamma;}
 async function enableTilt(){
   let ok=true;
+  st.asking=true;setTimeout(()=>st.asking=false,4000);
   try{if(typeof DeviceOrientationEvent!=='undefined'&&typeof DeviceOrientationEvent.requestPermission==='function'){
       ok=(await DeviceOrientationEvent.requestPermission())==='granted';}}catch(e){ok=false;}
-  window.addEventListener('deviceorientation',onOri);
+  if(!st.oriOn){st.oriOn=true;window.addEventListener('deviceorientation',onOri);}
   await new Promise(r=>setTimeout(r,900));
   if(!ok||!st.tiltSeen){setMode('touch');
     $('tiltNote').textContent='The tilt sensor is not reachable here, so aiming uses touch. Open the game in its own browser tab to use tilt.';
@@ -457,7 +466,7 @@ function frame(){
 }
 function step(){
   const t=now();
-  if(st.mode==='tilt'){st.ax=clamp((st.rawX-st.zeroX)*GX,-MAXX,MAXX);st.az=clamp((st.zeroZ-st.rawZ)*GZ,-MAXZ,MAXZ);}
+  if(st.mode==='tilt'){st.ax=clamp((st.rawX-st.zeroX)*GX,-MAXX,MAXX);st.az=clamp((st.rawZ-st.zeroZ)*GZ,-MAXZ,MAXZ);}
   const k=st.keys;if(k.ArrowLeft)st.ax=clamp(st.ax-0.06,-MAXX,MAXX);if(k.ArrowRight)st.ax=clamp(st.ax+0.06,-MAXX,MAXX);
   if(k.ArrowUp)st.az=clamp(st.az+0.05,-MAXZ,MAXZ);if(k.ArrowDown)st.az=clamp(st.az-0.05,-MAXZ,MAXZ);
   $('knob').style.left=(50+st.ax/MAXX/1.1*50)+'%';$('knob').style.top=(50-st.az/MAXZ/1.1*50)+'%';
@@ -532,6 +541,7 @@ $('ring').onchange=e=>st.ring=e.target.checked;$('guide').onchange=e=>st.guide=e
 $('hitter').checked=st.hitter;$('hitter').onchange=e=>{st.hitter=e.target.checked;save();};
 $('music').checked=st.music;$('music').onchange=e=>{st.music=e.target.checked;save();initAudio();st.music?startMusic():stopMusic();};
 $('sfx').checked=st.sfx;$('sfx').onchange=e=>{st.sfx=e.target.checked;save();initAudio();};
+setInterval(()=>{if($('settings').hidden)return;$('tiltLive').textContent=st.tiltSeen?`Tilt sensor: side ${Math.round(st.rawX-st.zeroX)}°, forward/back ${Math.round(st.rawZ-st.zeroZ)}° (beta ${Math.round(st.rawB)}°, gamma ${Math.round(st.rawG)}°)`:'Tilt sensor: no readings yet';},150);
 $('zero').onclick=()=>{st.zeroX=st.rawX;st.zeroZ=st.rawZ;};
 $('reset').onclick=()=>{st.n=st.sum=st.streak=0;$('avg').textContent='–';$('cnt').textContent='0';$('stk').textContent='0';};
 function setPaused(p){if(p===(pausedAt!=null)||st.phase==='start')return;const t=performance.now()/1000;
@@ -540,7 +550,7 @@ function setPaused(p){if(p===(pausedAt!=null)||st.phase==='start')return;const t
   if(ac)try{p?ac.suspend():ac.resume();}catch(e){}}
 $('pause').onclick=()=>setPaused(pausedAt==null);$('resume').onclick=()=>setPaused(false);
 addEventListener('keydown',e=>{if(e.key==='p'||e.key==='P'||e.key==='Escape')setPaused(pausedAt==null);});
-document.addEventListener('visibilitychange',()=>{if(document.hidden)setPaused(true);});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&!st.asking)setPaused(true);});
 $('gear').onclick=()=>{$('settings').hidden=false;$('hud').hidden=true;$('msg').style.opacity=0;st.phase='paused';};
 $('close').onclick=()=>{$('settings').hidden=true;$('hud').hidden=false;nextServe();};
 function begin(){$('start').hidden=true;$('hud').hidden=false;initAudio();startMusic();flash('Ready',SERVERS[st.server].name+' to serve',1.4);st.phase='rest';st.restUntil=now()+1.5;}
