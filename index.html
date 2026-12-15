@@ -241,9 +241,9 @@ function nextServe(){
   const dist=Math.hypot(C.x-S.x,C.z-S.z,C.y-S.y);
   const arc=lerp(3.0,1.15,(st.speed-30)/110);
   let cord=null,T=dist/v;
-  if(st.speed>=CORD_MIN&&Math.random()<CORD_CHANCE){      // net cord: ball clips the tape, then carries on slower or faster
+  if(st.speed>=CORD_MIN&&Math.random()<CORD_CHANCE){      // net cord: ball clips the tape, then carries on at 40-70% speed
     const u=(S.z-NET)/(S.z-C.z),N={x:lerp(S.x,C.x,u),y:2.48,z:NET};
-    const T1=Math.hypot(N.x-S.x,N.z-S.z,N.y-S.y)/v,v2=v*(0.6+Math.random()*0.5),T2=Math.hypot(C.x-N.x,C.z-N.z,C.y-N.y)/v2;
+    const T1=Math.hypot(N.x-S.x,N.z-S.z,N.y-S.y)/v,v2=v*(0.4+Math.random()*0.3),T2=Math.hypot(C.x-N.x,C.z-N.z,C.y-N.y)/v2;
     cord={N,T1,pop:0.4+Math.random()*0.8,h1:Math.max(0,(N.y-lerp(S.y,C.y,u))*0.3)};T=T1+T2;}
   st.serve={S,C,T,cord,arc,dive,curve:sv.curve||0,tossH,dir:Math.sign(cx)||1,start:now()+TOSS,serverX:sx,sv,hitSnd:false,floorSnd:false,diveSnd:false};
   st.tap=null;st.pass=null;st.atk=null;st.phase='toss';st.from={...st.pose};
