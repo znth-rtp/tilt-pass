@@ -43,7 +43,7 @@ button.hb{pointer-events:auto;width:44px;padding:0;font-size:20px}
 #aimbar i{position:absolute;top:50%;width:40px;height:40px;margin:-20px 0 0 -20px;border-radius:50%;background:var(--acc);left:50%}
 #aimbar b{position:absolute;top:50%;left:14px;right:14px;height:2px;background:rgba(59,51,85,.3)}
 #aimbar s{position:absolute;left:50%;top:14px;bottom:14px;width:2px;background:rgba(59,51,85,.3)}
-.panel{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(143,208,238,.7);z-index:5}
+.panel{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));background:rgba(143,208,238,.7);z-index:5}
 .card{width:min(460px,100%);max-height:100%;overflow:auto;background:#fffaf4;border-radius:26px;padding:20px 22px;box-shadow:0 6px 0 var(--ink);touch-action:pan-y}
 .card h1{margin:0 0 6px;font:800 46px/1 'Baloo 2',sans-serif;color:var(--acc)}
 .card h3{margin:16px 0 6px;font:800 19px 'Baloo 2',sans-serif}
@@ -63,7 +63,7 @@ label.chk input{width:22px;height:22px;accent-color:var(--acc)}
 <body>
 <canvas id="cv"></canvas>
 
-<div class="hud">
+<div class="hud" id="hud" hidden>
   <div class="stat"><b id="avg">–</b><span>pass avg</span></div>
   <div class="stat"><b id="cnt">0</b><span>serves</span></div>
   <div class="stat"><b id="stk">0</b><span>passes in a row</span></div>
@@ -79,7 +79,7 @@ label.chk input{width:22px;height:22px;accent-color:var(--acc)}
 <div class="panel" id="start">
   <div class="card">
     <h1>Tilt Pass</h1>
-    <p>Serves come to your left, middle or right. Tilt left or right to move your pass sideways, forward or back to send it deeper or shorter. Put the white marker on the pink ring, and tap when the shrinking ring turns green.</p>
+    <p>Receive the serve and pass it to your setter. Tilt left or right to move your pass sideways, forward or back to send it deeper or shorter. Put the white marker on the pink ring, and tap when the shrinking ring turns green.</p>
     <h3>Server</h3>
     <div class="seg srv"></div>
     <h3>Difficulty</h3>
@@ -541,9 +541,9 @@ function setPaused(p){if(p===(pausedAt!=null)||st.phase==='start')return;const t
 $('pause').onclick=()=>setPaused(pausedAt==null);$('resume').onclick=()=>setPaused(false);
 addEventListener('keydown',e=>{if(e.key==='p'||e.key==='P'||e.key==='Escape')setPaused(pausedAt==null);});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)setPaused(true);});
-$('gear').onclick=()=>{$('settings').hidden=false;st.phase='paused';};
-$('close').onclick=()=>{$('settings').hidden=true;nextServe();};
-function begin(){$('start').hidden=true;initAudio();startMusic();flash('Ready',SERVERS[st.server].name+' to serve',1.4);st.phase='rest';st.restUntil=now()+1.5;}
+$('gear').onclick=()=>{$('settings').hidden=false;$('hud').hidden=true;$('msg').style.opacity=0;st.phase='paused';};
+$('close').onclick=()=>{$('settings').hidden=true;$('hud').hidden=false;nextServe();};
+function begin(){$('start').hidden=true;$('hud').hidden=false;initAudio();startMusic();flash('Ready',SERVERS[st.server].name+' to serve',1.4);st.phase='rest';st.restUntil=now()+1.5;}
 $('goTilt').onclick=async()=>{initAudio();await enableTilt();begin();};
 $('goTouch').onclick=()=>{setMode('touch');begin();};
 $('startNote').textContent=matchMedia('(pointer:coarse)').matches?'No tilt? Choose touch: drag in the pad at the bottom to aim, tap above it to dig. Turn off silent mode to hear the music.':'On a computer: move the mouse or use the arrow keys to aim, click or Space to dig.';
