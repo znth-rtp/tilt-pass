@@ -119,6 +119,7 @@ const NET=8,SERVER_Z=18.5,CONTACT_Z=1.6,CONTACT_Y=0.6,TOSS=1.0;
 const D0=5.4;               // neutral pass depth, measured forward from the contact point
 const TARGET={x:1.2,z:7.0};          // where the setter wants the ball (right of centre, 1 m off the net)
 const HIT={x:-3.0,z:5.0};           // hitter's starting spot (left side)
+const PERFECT_T=0.06;               // a pass can only rate 3 if the tap is within this many seconds of perfect
 const WINDOW=0.22;                  // seconds either side of perfect that still counts as a contact
 const MAXX=4,MAXZ=2.5;              // furthest the pass can be moved sideways / deeper or shorter (m)
 const GX=0.1,GZ=0.085;              // metres of pass placement per degree of tilt (left-right, forward-back)
@@ -273,6 +274,7 @@ function makePass(dt){
   const L={x:c.x+(vx*Math.cos(noise)+vz*Math.sin(noise))*f,z:c.z+(vz*Math.cos(noise)-vx*Math.sin(noise))*f};
   const miss=Math.hypot(L.x-TARGET.x,L.z-TARGET.z);
   let r=miss<ZONES[0]?3:miss<ZONES[1]?2:miss<ZONES[2]?1:0;
+  if(r===3&&Math.abs(dt)>PERFECT_T)r=2;               // a 3 also needs a well-timed tap
   let label=['Oops','Playable','Nice pass','Perfect pass'][r];
   if(L.z>NET-0.1){r=0;label='Overpass';}
   const apex=clamp(4.6-te*1.6,2.6,6.2);
@@ -291,7 +293,7 @@ function feedback(p){
   const ms=Math.abs(p.ms),m=v=>Math.abs(v).toFixed(1)+' m';
   const parts=[];if(Math.abs(p.ex)>0.3)parts.push(m(p.ex)+(p.ex<0?' left':' right'));if(Math.abs(p.ez)>0.3)parts.push(m(p.ez)+(p.ez<0?' short':' deep'));
   const aim=parts.length?'Aimed '+parts.join(' and '):'Aim spot on';
-  const tim=ms<=40?'timing spot on':`${ms} ms ${p.ms<0?'early':'late'}`;
+  const tim=ms<=PERFECT_T*1000?'timing spot on':`${ms} ms ${p.ms<0?'early':'late'}`;
   return aim+', '+tim;}
 let msgT=0;
 function flash(h,p,dur){$('mh').textContent=h;$('mp').textContent=p||'';$('msg').style.opacity=1;msgT=now()+dur;}
