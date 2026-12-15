@@ -72,7 +72,7 @@ label.chk input{width:22px;height:22px;accent-color:var(--acc)}
   <button id="gear" class="ghost hb" aria-label="Settings">⚙</button>
 </div>
 
-<div id="paused" hidden><h2>Paused</h2><button id="resume">Resume</button></div>
+<div id="paused" hidden><h2>Paused</h2><button id="resume">Resume</button><button id="rezero" class="ghost">Recentre tilt to how I'm holding it</button></div>
 <div id="msg"><h2 id="mh"></h2><p id="mp"></p><br><p id="msp"></p></div>
 <div id="aimbar" aria-label="Aim"><s></s><b></b><i id="knob"></i></div>
 
@@ -172,6 +172,7 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const lerp=(a,b,t)=>a+(b-a)*t;
 const ease=u=>{u=clamp(u,0,1);return u*u*(3-2*u);};
 const deg=r=>r*180/Math.PI,rad=d=>d*Math.PI/180;
+const wrap180=d=>((d+540)%360)-180;   // so depth tilt works from any starting pose, even screen facing down
 
 // ---------- audio ----------
 let ac=null,sfxBus=null,noiseBuf=null;
@@ -466,7 +467,7 @@ function frame(){
 }
 function step(){
   const t=now();
-  if(st.mode==='tilt'){st.ax=clamp((st.rawX-st.zeroX)*GX,-MAXX,MAXX);st.az=clamp((st.rawZ-st.zeroZ)*GZ,-MAXZ,MAXZ);}
+  if(st.mode==='tilt'){st.ax=clamp((st.rawX-st.zeroX)*GX,-MAXX,MAXX);st.az=clamp(wrap180(st.rawZ-st.zeroZ)*GZ,-MAXZ,MAXZ);}
   const k=st.keys;if(k.ArrowLeft)st.ax=clamp(st.ax-0.06,-MAXX,MAXX);if(k.ArrowRight)st.ax=clamp(st.ax+0.06,-MAXX,MAXX);
   if(k.ArrowUp)st.az=clamp(st.az+0.05,-MAXZ,MAXZ);if(k.ArrowDown)st.az=clamp(st.az-0.05,-MAXZ,MAXZ);
   $('knob').style.left=(50+st.ax/MAXX/1.1*50)+'%';$('knob').style.top=(50-st.az/MAXZ/1.1*50)+'%';
@@ -541,13 +542,14 @@ $('ring').onchange=e=>st.ring=e.target.checked;$('guide').onchange=e=>st.guide=e
 $('hitter').checked=st.hitter;$('hitter').onchange=e=>{st.hitter=e.target.checked;save();};
 $('music').checked=st.music;$('music').onchange=e=>{st.music=e.target.checked;save();initAudio();st.music?startMusic():stopMusic();};
 $('sfx').checked=st.sfx;$('sfx').onchange=e=>{st.sfx=e.target.checked;save();initAudio();};
-setInterval(()=>{if($('settings').hidden)return;$('tiltLive').textContent=st.tiltSeen?`Tilt sensor: side ${Math.round(st.rawX-st.zeroX)}°, forward/back ${Math.round(st.rawZ-st.zeroZ)}° (beta ${Math.round(st.rawB)}°, gamma ${Math.round(st.rawG)}°)`:'Tilt sensor: no readings yet';},150);
+setInterval(()=>{if($('settings').hidden)return;$('tiltLive').textContent=st.tiltSeen?`Tilt sensor: side ${Math.round(st.rawX-st.zeroX)}°, forward/back ${Math.round(wrap180(st.rawZ-st.zeroZ))}° (beta ${Math.round(st.rawB)}°, gamma ${Math.round(st.rawG)}°)`:'Tilt sensor: no readings yet';},150);
 $('zero').onclick=()=>{st.zeroX=st.rawX;st.zeroZ=st.rawZ;};
 $('reset').onclick=()=>{st.n=st.sum=st.streak=0;$('avg').textContent='–';$('cnt').textContent='0';$('stk').textContent='0';};
 function setPaused(p){if(p===(pausedAt!=null)||st.phase==='start')return;const t=performance.now()/1000;
   if(p)pausedAt=t;else{pausedTotal+=t-pausedAt;pausedAt=null;}
   $('paused').hidden=!p;$('pause').textContent=p?'▶':'❚❚';$('pause').setAttribute('aria-label',p?'Resume':'Pause');
   if(ac)try{p?ac.suspend():ac.resume();}catch(e){}}
+$('rezero').onclick=()=>{st.zeroX=st.rawX;st.zeroZ=st.rawZ;$('rezero').textContent='Recentred';setTimeout(()=>$('rezero').textContent='Recentre tilt to how I\'m holding it',1200);};
 $('pause').onclick=()=>setPaused(pausedAt==null);$('resume').onclick=()=>setPaused(false);
 addEventListener('keydown',e=>{if(e.key==='p'||e.key==='P'||e.key==='Escape')setPaused(pausedAt==null);});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&!st.asking)setPaused(true);});
