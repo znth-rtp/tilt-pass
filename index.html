@@ -25,6 +25,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--ink);outline-of
 #msg h2{margin:0;color:#fff;-webkit-text-stroke:1px var(--ink);font:800 clamp(38px,10vw,60px)/1 'Baloo 2',sans-serif;text-shadow:0 4px 0 var(--ink)}
 #msg p{display:inline-block;margin:8px 0 0;padding:4px 12px;border-radius:14px;background:rgba(255,255,255,.85);font-size:16px}
 #msg p:empty{display:none}
+#msg #msp{font-size:14px;margin-top:6px}
 #aimbar{position:fixed;left:12px;right:12px;bottom:max(12px,env(safe-area-inset-bottom));height:120px;border-radius:28px;background:rgba(255,255,255,.75);display:none}
 #aimbar i{position:absolute;top:50%;width:40px;height:40px;margin:-20px 0 0 -20px;border-radius:50%;background:var(--acc);left:50%}
 #aimbar b{position:absolute;top:50%;left:14px;right:14px;height:2px;background:rgba(59,51,85,.3)}
@@ -57,7 +58,7 @@ label.chk input{width:22px;height:22px;accent-color:var(--acc)}
   <button id="gear" class="ghost" aria-label="Settings">⚙</button>
 </div>
 
-<div id="msg"><h2 id="mh"></h2><p id="mp"></p></div>
+<div id="msg"><h2 id="mh"></h2><p id="mp"></p><br><p id="msp"></p></div>
 <div id="aimbar" aria-label="Aim"><s></s><b></b><i id="knob"></i></div>
 
 <div class="panel" id="start">
@@ -68,7 +69,7 @@ label.chk input{width:22px;height:22px;accent-color:var(--acc)}
     <div class="seg srv"></div>
     <h3>Difficulty</h3>
     <div class="seg dif"></div>
-    <h3>Serve speed <span class="spdv"></span></h3>
+    <h3>Average serve speed <span class="spdv"></span></h3>
     <input type="range" class="spd" min="30" max="140" step="5" value="40" aria-label="Serve speed">
     <div class="row" style="margin-top:14px">
       <button id="goTilt">Play with tilt</button>
@@ -83,7 +84,7 @@ label.chk input{width:22px;height:22px;accent-color:var(--acc)}
     <h1>Settings</h1>
     <h3>Server</h3>
     <div class="seg srv"></div>
-    <h3>Serve speed <span class="spdv"></span></h3>
+    <h3>Average serve speed <span class="spdv"></span></h3>
     <input type="range" class="spd" min="30" max="140" step="5" value="40" aria-label="Serve speed">
     <h3>Difficulty</h3>
     <div class="seg dif"></div>
@@ -236,17 +237,19 @@ function pickTarget(){
 function nextServe(){
   const sv=SERVERS[st.server];
   const tg=pickTarget(),cx=tg.x,dive=Math.abs(cx)>2.1;
-  const sx=(Math.random()-.5)*6;const v=st.speed/3.6;
+  const sx=(Math.random()-.5)*6;
+  const kmh=st.speed*(0.9+Math.random()*0.2);        // slider is the average; each serve varies by up to ±10%
+  const v=kmh/3.6;
   const hard=st.diff==='hard',tossH=hard?0.9+Math.random()*1.9:1.6;
   const S={x:sx+sv.side*0.3*sv.k,y:sv.contactY?sv.contactY+(hard?(Math.random()-.5)*0.4:0):hard?2.9+Math.random()*0.8:3.25,z:SERVER_Z},C={x:cx,y:dive?0.32:CONTACT_Y,z:tg.z};
   const dist=Math.hypot(C.x-S.x,C.z-S.z,C.y-S.y);
-  const arc=lerp(3.0,1.15,(st.speed-30)/110);
+  const arc=lerp(3.0,1.15,clamp((kmh-30)/110,0,1));
   let cord=null,T=dist/v;
-  if(st.speed>=CORD_MIN&&Math.random()<CORD_CHANCE){      // net cord: ball clips the tape, then carries on at 40-70% speed
+  if(kmh>=CORD_MIN&&Math.random()<CORD_CHANCE){      // net cord: ball clips the tape, then carries on at 40-70% speed
     const u=(S.z-NET)/(S.z-C.z),N={x:lerp(S.x,C.x,u),y:2.48,z:NET};
     const T1=Math.hypot(N.x-S.x,N.z-S.z,N.y-S.y)/v,v2=v*(0.4+Math.random()*0.3),T2=Math.hypot(C.x-N.x,C.z-N.z,C.y-N.y)/v2;
     cord={N,T1,pop:0.4+Math.random()*0.8,h1:Math.max(0,(N.y-lerp(S.y,C.y,u))*0.3)};T=T1+T2;}
-  st.serve={S,C,T,cord,arc,dive,curve:sv.curve||(sv.drift?(Math.random()<.5?-1:1)*sv.drift*(0.35+Math.random()*0.65):0),tossH,dir:Math.sign(cx)||1,start:now()+TOSS,serverX:sx,sv,hitSnd:false,floorSnd:false,diveSnd:false};
+  st.serve={S,C,T,cord,kmh,arc,dive,curve:sv.curve||(sv.drift?(Math.random()<.5?-1:1)*sv.drift*(0.35+Math.random()*0.65):0),tossH,dir:Math.sign(cx)||1,start:now()+TOSS,serverX:sx,sv,hitSnd:false,floorSnd:false,diveSnd:false};
   st.tap=null;st.pass=null;st.atk=null;st.phase='toss';st.from={...st.pose};
   st.setter={x:TARGET.x,z:TARGET.z};
 }
@@ -285,7 +288,7 @@ function score(r,label,sub){
   st.n++;st.sum+=r;
   if(r>=1){st.streak++;if(st.streak>st.best){st.best=st.streak;save();}}else st.streak=0;
   $('avg').textContent=(st.sum/st.n).toFixed(2);$('cnt').textContent=st.n;$('stk').textContent=st.streak;
-  flash(label+' · '+r,sub,1.8);
+  flash(label+' · '+r,sub,1.8);$('msp').textContent=st.serve?`Serve ${Math.round(st.serve.kmh)} km/h${st.serve.cord?' (off the tape)':''}`:'';
   sfx(['bad','ok','good','perfect'][r]);
   st.phase='rest';st.restUntil=now()+1.9;
 }
@@ -296,7 +299,7 @@ function feedback(p){
   const tim=ms<=PERFECT_T*1000?'timing spot on':`${ms} ms ${p.ms<0?'early':'late'}`;
   return aim+', '+tim;}
 let msgT=0;
-function flash(h,p,dur){$('mh').textContent=h;$('mp').textContent=p||'';$('msg').style.opacity=1;msgT=now()+dur;}
+function flash(h,p,dur){$('msp').textContent='';$('mh').textContent=h;$('mp').textContent=p||'';$('msg').style.opacity=1;msgT=now()+dur;}
 
 // ---------- drawing ----------
 function poly(pts,fill,stroke,lw){ctx.beginPath();pts.forEach((p,i)=>{const q=P(...p);i?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1]);});ctx.closePath();
