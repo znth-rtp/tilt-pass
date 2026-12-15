@@ -326,6 +326,7 @@ function makePass(dt){
 }
 function score(r,label,sub){
   st.n++;st.sum+=r;
+  if(r===3)st.cheerUntil=now()+1.6;   // the crowd cheers a perfect pass
   if(r>=1){st.streak++;if(st.streak>st.best){st.best=st.streak;save();}}else st.streak=0;
   $('avg').textContent=(st.sum/st.n).toFixed(2);$('cnt').textContent=st.n;$('stk').textContent=st.streak;
   flash(label+' · '+r,sub,1.8);{const v=st.serve;$('msp').textContent=v?`${Math.round(v.kmh*(1+(v.ramp||0)))} km/h`+(v.cord?' · off the tape':''):'';}
@@ -454,6 +455,22 @@ function setterArms(t){
   const p=st.pass;if(!p||p.r<1)return'down';
   const a=t-p.start;return a>p.T-0.45&&a<p.T+0.35?'up':'down';   // hands up only as the ball arrives and is set
 }
+// benches and chibi spectators along both sidelines (fixed layout so the scene doesn't change between visits)
+const CROWD=(()=>{let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+  const cols=['#ffd166','#9b8ce0','#5bb6e8','#ff9f6b','#7bd389','#ff7aa2','#f4f1de'],hairs=['#3b2a20','#1d1720','#f0b44c','#c0603a','#6b4630'],skins=['#ffe0c4','#f2c39b','#c98b62','#8a5a3c'];
+  const benches=[],people=[];
+  for(const side of[-1,1])for(const[z0,z1]of[[1.5,5.5],[11,15]]){const x=side*6.3;benches.push({x,z0,z1});
+    for(let z=z0+0.4;z<z1-0.2;z+=0.75)if(rnd()<0.75)people.push({x,z,side,col:cols[Math.floor(rnd()*cols.length)],hair:hairs[Math.floor(rnd()*hairs.length)],skin:skins[Math.floor(rnd()*skins.length)],ph:rnd()*6,k:0.72+rnd()*0.12});}
+  return{benches,people};})();
+function drawCrowd(t,near){
+  const cheer=st.cheerUntil&&t<st.cheerUntil;
+  for(const b of CROWD.benches){if((b.z0<NET)!==near)continue;const w=0.28,h=0.42;
+    poly([[b.x-w,h,b.z0],[b.x+w,h,b.z0],[b.x+w,h,b.z1],[b.x-w,h,b.z1]],'#d9a066',OL,1.5);
+    poly([[b.x-w*Math.sign(b.x),0,b.z0],[b.x-w*Math.sign(b.x),h,b.z0],[b.x-w*Math.sign(b.x),h,b.z1],[b.x-w*Math.sign(b.x),0,b.z1]],'#b97f4a',OL,1.5);}
+  const ppl=CROWD.people.filter(p=>(p.z<NET)===near).sort((a,b)=>b.z-a.z);
+  for(const p of ppl){const bob=cheer?Math.abs(Math.sin(t*9+p.ph))*0.25:Math.sin(t*1.5+p.ph)*0.02;
+    person(p.x,p.z,{col:p.col,legs:'#5b4f86',hair:p.hair,skin:p.skin,k:p.k,lift:0.32+bob,arms:cheer?'up':'down',noShadow:true});}
+}
 function hitterState(t){
   const base={x:HIT.x,z:HIT.z,lift:0,arms:'down'};
   if(!st.atk)return base;
@@ -498,7 +515,9 @@ function step(){
     if(s){const tau=(t-(s.start-s.toss))/s.toss;if(tau<0.6&&tau>=0)arms='toss';else if(tau>=0.6&&tau<1.15)arms='swing';if(tau>0.55&&tau<1.25)lift=Math.sin(Math.PI*(tau-0.55)/0.7)*(sv.jump||0.55);
       if(st.phase==='toss'){const u=clamp(tau,0,1);ballPos={x:s.S.x,z:s.S.z,y:lerp(1.6*sv.k,s.S.y,u)+Math.sin(u*Math.PI)*s.tossH};}}
     person(x,SERVER_Z+0.3,{...sv,lift,arms,name:sv.name});}
+  drawCrowd(t,false);
   net();
+  drawCrowd(t,true);
   // setter moves to the pass
   if(s&&!st.pass&&st.setFrom){const u=ease((t-(s.start-s.toss))/(s.toss+Math.min(0.35,s.T*0.4)));st.setter.x=lerp(st.setFrom.x,TARGET.x,u);st.setter.z=lerp(st.setFrom.z,TARGET.z,u);}
   if(st.pass){const p=st.pass,u=clamp((t-p.start)/p.T,0,1);if(p.r>=1){st.setter.x=lerp(TARGET.x,p.to.x,Math.min(1,u*1.3));st.setter.z=lerp(TARGET.z,Math.min(p.to.z,NET-0.4),Math.min(1,u*1.3));}}
