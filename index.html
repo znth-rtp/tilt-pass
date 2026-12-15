@@ -38,7 +38,7 @@ button.hb{pointer-events:auto;width:44px;padding:0;font-size:20px}
 #msg h2{margin:0;color:#fff;-webkit-text-stroke:1px var(--ink);font:800 clamp(38px,10vw,60px)/1 'Baloo 2',sans-serif;text-shadow:0 4px 0 var(--ink)}
 #msg p{display:inline-block;margin:8px 0 0;padding:4px 12px;border-radius:14px;background:rgba(255,255,255,.85);font-size:16px}
 #msg p:empty{display:none}
-#msg #msp{font-size:14px;margin-top:6px}
+#msp{margin:0 0 6px;color:#fff;font:800 clamp(24px,6.5vw,34px)/1 'Baloo 2',sans-serif;-webkit-text-stroke:1px var(--ink);text-shadow:0 3px 0 var(--ink)}#msp:empty{display:none}
 #aimbar{position:fixed;left:max(12px,env(safe-area-inset-left));right:max(12px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));height:120px;border-radius:28px;background:rgba(255,255,255,.75);display:none}
 #aimbar i{position:absolute;top:50%;width:40px;height:40px;margin:-20px 0 0 -20px;border-radius:50%;background:var(--acc);left:50%}
 #aimbar b{position:absolute;top:50%;left:14px;right:14px;height:2px;background:rgba(59,51,85,.3)}
@@ -73,7 +73,7 @@ label.chk input{width:22px;height:22px;accent-color:var(--acc)}
 </div>
 
 <div id="paused" hidden><h2>Paused</h2><button id="resume">Resume</button><button id="rezero" class="ghost">Recentre tilt to how I'm holding it</button></div>
-<div id="msg"><h2 id="mh"></h2><p id="mp"></p><br><p id="msp"></p></div>
+<div id="msg"><div id="msp"></div><h2 id="mh"></h2><p id="mp"></p></div>
 <div id="aimbar" aria-label="Aim"><s></s><b></b><i id="knob"></i></div>
 
 <div class="panel" id="start">
@@ -148,7 +148,7 @@ const OL='#3b3355';
 // Chibi servers, loosely inspired by the players' look (hair, build, serving hand, team colours)
 const SERVERS={
   leon:{name:'Wilfredo Leon',col:'#ffffff',trim:'#e03a4a',legs:'#e03a4a',skin:'#8a5a3c',hair:'#1d1720',style:'buzz',k:1.15,side:1,drift:0.9,contactY:3.9,jump:0.95},   // Leon: high contact, serve drifts a little left or right
-  nishida:{name:'Yuji Nishida',col:'#e03a4a',trim:'#ffffff',legs:'#2b2d4a',skin:'#ffe0c4',hair:'#1d1720',style:'tufts',k:0.95,side:-1},
+  nishida:{name:'Yuji Nishida',col:'#e03a4a',trim:'#ffffff',legs:'#2b2d4a',skin:'#ffe0c4',hair:'#1d1720',style:'tufts',k:0.95,side:-1,sides:0.4,wideX:1.3,toss:1.35,tossH:2.8,ramp:0.15},   // Nishida: more serves to the sides, high toss, speeds up 15% on the way in
   miyaura:{name:'Kento Miyaura',col:'#24407e',trim:'#e03a4a',legs:'#24407e',skin:'#ffe0c4',hair:'#1d1720',style:'swept',k:1.12,side:1,curve:-1.4}
 };
 
@@ -256,8 +256,9 @@ addEventListener('keyup',e=>{st.keys[e.key]=false;});
 // ---------- game flow ----------
 function pickTarget(){
   const d=DIFF[st.diff],r=Math.random;
-  const lane=[-1,0,1][Math.floor(r()*3)];
-  const wideChance=lane===0?0:d.wide*1.5;      // middle serves never go wide, so side serves carry the wide rate
+  const sv=SERVERS[st.server],ps=sv.sides||1/3,q=r();      // ps = chance of each side lane
+  const lane=q<ps?-1:q<2*ps?1:0;
+  const wideChance=lane===0?0:Math.min(0.9,d.wide*1.5*(sv.wideX||1));      // middle serves never go wide, so side serves carry the wide rate
   const x=lane&&r()<wideChance?lane*lerp(d.far[0],d.far[1],r()):lane*1.3+(r()-.5)*2*d.jit;
   return{x:clamp(x,-4.2,4.2),z:CONTACT_Z+(r()-.5)*2*d.depth};
 }
@@ -267,7 +268,7 @@ function nextServe(){
   const sx=(Math.random()-.5)*6;
   const kmh=st.speed*(0.9+Math.random()*0.2);        // slider is the average; each serve varies by up to ±10%
   const v=kmh/3.6;
-  const hard=st.diff==='hard',tossH=hard?0.9+Math.random()*1.9:1.6;
+  const hard=st.diff==='hard',tossH=(sv.tossH||1.6)*(hard?0.55+Math.random()*1.2:1),toss=sv.toss||TOSS;
   const S={x:sx+sv.side*0.3*sv.k,y:sv.contactY?sv.contactY+(hard?(Math.random()-.5)*0.4:0):hard?2.9+Math.random()*0.8:3.25,z:SERVER_Z},C={x:cx,y:dive?0.32:CONTACT_Y,z:tg.z};
   const dist=Math.hypot(C.x-S.x,C.z-S.z,C.y-S.y);
   const arc=lerp(3.0,1.15,clamp((kmh-30)/110,0,1));
@@ -276,7 +277,8 @@ function nextServe(){
     const u=(S.z-NET)/(S.z-C.z),N={x:lerp(S.x,C.x,u),y:2.48,z:NET};
     const T1=Math.hypot(N.x-S.x,N.z-S.z,N.y-S.y)/v,v2=v*(0.4+Math.random()*0.3),T2=Math.hypot(C.x-N.x,C.z-N.z,C.y-N.y)/v2;
     cord={N,T1,pop:0.4+Math.random()*0.8,h1:Math.max(0,(N.y-lerp(S.y,C.y,u))*0.3)};T=T1+T2;}
-  st.serve={S,C,T,cord,kmh,arc,dive,curve:sv.curve||(sv.drift?(Math.random()<.5?-1:1)*sv.drift*(0.35+Math.random()*0.65):0),tossH,dir:Math.sign(cx)||1,start:now()+TOSS,serverX:sx,sv,hitSnd:false,floorSnd:false,diveSnd:false};
+  let ramp=0,T0=T;if(sv.ramp&&!cord){ramp=sv.ramp;T=T0*Math.log(1+ramp)/ramp;}   // speeds up steadily to +ramp by the passer
+  st.serve={S,C,T,T0,ramp,toss,cord,kmh,arc,dive,curve:sv.curve||(sv.drift?(Math.random()<.5?-1:1)*sv.drift*(0.35+Math.random()*0.65):0),tossH,dir:Math.sign(cx)||1,start:now()+toss,serverX:sx,sv,hitSnd:false,floorSnd:false,diveSnd:false};
   st.tap=null;st.pass=null;st.atk=null;st.phase='toss';st.from={...st.pose};
   st.setter={x:TARGET.x,z:TARGET.z};
 }
@@ -285,7 +287,7 @@ function serveAt(s,t){const{S,C,arc,T,cord}=s;
     if(t<T1){const u=t/T1;return{x:lerp(S.x,N.x,u)+s.curve*4*u*(1-u),z:lerp(S.z,N.z,u),y:lerp(S.y,N.y,u)+(cord.h1+0.25)*4*u*(1-u)};}
     if(!cord.hit){cord.hit=true;st.netHit=now();st.netHitX=N.x;sfx('tape');flash('Off the tape!','',0.9);}
     const u=(t-T1)/(T-T1);return{x:lerp(N.x,C.x,u),z:lerp(N.z,C.z,u),y:lerp(N.y,C.y,u)+cord.pop*4*u*(1-u)};}
-  const u=t/T;
+  const u=s.ramp?(Math.exp(s.ramp*t/s.T0)-1)/s.ramp:t/T;
   return{x:lerp(S.x,C.x,u)+s.curve*4*u*(1-u),z:lerp(S.z,C.z,u),y:lerp(S.y,C.y,u)+arc*4*u*(1-u)};}
 function dig(){
   if(st.phase!=='serve'||st.tap!=null||pausedAt!=null)return;
@@ -315,7 +317,7 @@ function score(r,label,sub){
   st.n++;st.sum+=r;
   if(r>=1){st.streak++;if(st.streak>st.best){st.best=st.streak;save();}}else st.streak=0;
   $('avg').textContent=(st.sum/st.n).toFixed(2);$('cnt').textContent=st.n;$('stk').textContent=st.streak;
-  flash(label+' · '+r,sub,1.8);$('msp').textContent=st.serve?`Serve ${Math.round(st.serve.kmh)} km/h${st.serve.cord?' (off the tape)':''}`:'';
+  flash(label+' · '+r,sub,1.8);{const v=st.serve;$('msp').textContent=v?(v.ramp?`${Math.round(v.kmh)} → ${Math.round(v.kmh*(1+v.ramp))} km/h`:`${Math.round(v.kmh)} km/h`)+(v.cord?' · off the tape':''):'';}
   sfx(['bad','ok','good','perfect'][r]);
   st.phase='rest';st.restUntil=now()+1.9;
 }
@@ -420,7 +422,7 @@ function aimMarker(c){
 function passerPose(t){
   const s=st.serve;if(!s)return st.pose;
   const bz=CONTACT_Z-0.55,tz=s.C.z-0.55;
-  if(st.phase==='toss'){const u=(t-(s.start-TOSS))/TOSS;return{x:lerp(st.from.x,0,ease(u*1.6)),z:lerp(st.from.z,bz,ease(u*1.6)),th:lerp(st.from.th,0,ease(u*3))};}
+  if(st.phase==='toss'){const u=(t-(s.start-s.toss))/s.toss;return{x:lerp(st.from.x,0,ease(u*1.6)),z:lerp(st.from.z,bz,ease(u*1.6)),th:lerp(st.from.th,0,ease(u*3))};}
   if(st.phase!=='serve'||st.tap!=null&&Math.abs(st.tap)<=WINDOW)return st.pose;
   const el=t-s.start;
   if(!s.dive){const u=ease(el/(s.T*0.85));return{x:lerp(0,s.C.x,u),z:lerp(bz,tz,u),th:0};}
@@ -482,8 +484,8 @@ function step(){
   let ballPos=null;
   // server: tosses, jumps and swings
   {const sv=SERVERS[st.server],x=s?s.serverX:0;let lift=0,arms='down';
-    if(s){const tau=t-(s.start-TOSS);if(tau<0.6&&tau>=0)arms='toss';else if(tau>=0.6&&tau<1.15)arms='swing';if(tau>0.55&&tau<1.25)lift=Math.sin(Math.PI*(tau-0.55)/0.7)*(sv.jump||0.55);
-      if(st.phase==='toss'){const u=clamp(tau/TOSS,0,1);ballPos={x:s.S.x,z:s.S.z,y:lerp(1.6*sv.k,s.S.y,u)+Math.sin(u*Math.PI)*s.tossH};}}
+    if(s){const tau=(t-(s.start-s.toss))/s.toss;if(tau<0.6&&tau>=0)arms='toss';else if(tau>=0.6&&tau<1.15)arms='swing';if(tau>0.55&&tau<1.25)lift=Math.sin(Math.PI*(tau-0.55)/0.7)*(sv.jump||0.55);
+      if(st.phase==='toss'){const u=clamp(tau,0,1);ballPos={x:s.S.x,z:s.S.z,y:lerp(1.6*sv.k,s.S.y,u)+Math.sin(u*Math.PI)*s.tossH};}}
     person(x,SERVER_Z+0.3,{...sv,lift,arms,name:sv.name});}
   net();
   // setter moves to the pass
